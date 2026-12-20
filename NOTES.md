@@ -185,5 +185,71 @@ Example:
 
 ![BLEU](/resources/BLEU.png)
 
+# Encoder only Transformers (BERT, RoBERTa)
 
+Main job is to `understand`.
 
+The process looks like this:
+
+1. Takes a sentence and `sees it`
+
+2. `Compacts the knowledge` to the classificator token `[CLS]`
+
+3. It has a `small head` (like a small dense network) that outputs a label (true, false or text) to make the token mean something to us
+
+![encoder](/resources/encoder.png)
+
+## how to pre-train?
+
+We use Masked Language Modeling `(MLM)`.
+
+1. We have a phrase
+2. We `mask/hide` words randomly (we can hide 15% for example)
+3. Encoder reads the phrase 
+4. We use softmax and then test the prediction acording to the known answer (masked words)
+
+![MLM](/resources/MLM.png)
+
+## BERT
+
+The process is a before, the only difference is that `it can take multiple phrases`.
+
+For example a `question` and an `answer`.
+
+### BERT Input
+
+1. Start with a `CLS`
+2. Add the `phrase 1` with words
+3. Add a `SEP` (seperator token)
+4. Add the `second phrase` with words
+5. End with a `SEP`
+6. Train and `pass the knowledge to the CLS` as described
+7. Get the answer from a head network
+
+The input contains:
+1. position embedding: where each word is in the phrase
+2. segment embedding: in what sentence is the word
+3. word embedding: embedding made from the word
+
+we sum all of these element wise and input the embeddings that come from it
+
+![BERT](/resources/BERT.png)
+
+### BERT Output
+
+CLS contains a 1 vector per token, so `only 1 word`
+
+>We have to `use decoder` to get sentences
+
+1. CLS vector is inputed to a head (1 layer + softmax)
+2. We get a yes/no answer
+
+the head is what decides what kind of problem we have. We can use it for positive/negetive prediction, similarity etc.
+
+![BERT_OUTPUT](/resources/BERT_OUTPUT.png)
+
+> BERT is pretrained with 30k vocabulary
+
+## Encoder Based Models
+
+![Encoder_based_models](/resources/Encoder_based_models.png)
