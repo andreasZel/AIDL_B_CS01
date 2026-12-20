@@ -253,3 +253,325 @@ the head is what decides what kind of problem we have. We can use it for positiv
 ## Encoder Based Models
 
 ![Encoder_based_models](/resources/Encoder_based_models.png)
+
+# Retreival and generation models (RAG)
+
+- RAG: what and why
+  - Indexing: load, split, embed, store
+  - Retrieval and generation: similarity search, the prompt
+  - RAG in code: plain Python and LangChain
+  - Making RAG better; RAG without code (n8n)
+- Conversation History
+  - Memory with a vector database and RAG
+
+## What RAG Fixes
+
+- **Hallucination**
+  - **User:** Do you know Panagiotis Kasnesis?
+  - **LLM:** Yes! He's an ancient philosopher.
+  - **RAG fix:** answer from real text
+- **Static knowledge**
+  - **User:** What happened in the news today?
+  - **LLM:** I don't have access to real-time information...
+  - **RAG fix:** add today's documents
+- **Lack of expertise**
+  - **User:** What does this alert in my BMW X2 mean?
+  - **LLM:** Sorry, please check the manual.
+  - **RAG fix:** give it the manual
+
+**In simple words:** RAG gives the model the **right text to read** before it answers.
+
+## RAG in One Picture
+
+1. **Question** — “When is the lab open?”
+2. **Search** — in your documents
+3. **Found text** — “The lab is open Mon–Fri, 9:00–17:00.”
+4. **Prompt** — found text + question
+5. **LLM answers** — “Mon–Fri, 9:00–17:00.”
+
+*The **app** does steps 2–4; the **LLM** only does step 5 (it reads a longer prompt).*
+
+## What Components does RAG have?
+
+RAG is a technique for **augmenting LLM knowledge** with additional data. A typical RAG application has two main components:
+
+- **1. Indexing**
+  - a pipeline for ingesting data from a source and indexing it
+  - usually happens **offline**
+  - **once**, and again when the documents change
+  - *like writing the index of a book*
+- **2. Retrieval and generation**
+  - the actual RAG chain: takes the user query at run time
+  - retrieves the relevant data from the index
+  - passes it to the model
+  - *like using the index to find the page*
+
+**In simple words:** **prepare once** (indexing), then **search + answer** for every question.[cite: 5]
+
+## RAG or Fine-tuning?
+
+| Aspect | Fine-tuning (week 7) | RAG (today) |
+| --- | --- | --- |
+| **What changes?** | the model's weights | only the prompt |
+| **Data needed** | many examples + a GPU | your documents, as they are |
+| **New knowledge** | train again | add a document |
+| **Shows its sources?** | no | yes (which document) |
+| **Cost per question** | normal prompt | longer prompt (more tokens) |
+| **Best for** | behaviour, style, format | facts, documents, fresh data |
+
+**In simple words:** **RAG adds knowledge**, **fine-tuning changes behaviour**; they can be combined.
+
+## Indexing 
+
+- **LOAD:** read the files (code, PDFs, text, images, tables, JSON, URLs)
+- **SPLIT:** cut into chunks
+- **EMBED:** chunks -> numbers (vectors)
+- **STORE:** save in a vector DB
+
+**In simple words:** **load -> split -> embed -> store**: done once, before anyone asks a question.
+
+![indexing1](/resources/indexing1.png)
+![indexing1](/resources/indexing2.png)
+
+### Code to do Indexing
+
+![indexing_example1](/resources/indexing_example1.png)
+
+# What Is a Document?
+
+```python
+Document(
+    page_content="The lab is open Monday to Friday ...",
+    metadata={"source": "lab_info.pdf", "page": 0}
+)
+```
+
+* **`page_content`** = the text
+* **`metadata`** = where it came from
+
+## Loaders for common formats
+
+* **`PyPDFLoader`**: PDF files (1 Document per page)
+* **`TextLoader`**: `.txt` files
+* **`CSVLoader`**: tables (1 Document per row)
+* **`WebBaseLoader`**: web pages
+
+**In simple words:** **Document = text + metadata**; the metadata lets us **show the source** later.
+
+## Continue indexing (Loader)
+
+![indexing_example2](/resources/indexing_example2.png)
+
+## chunk_size and chunk_overlap
+
+- **`chunk_size`** = how long each piece is
+- **`chunk_overlap`** = how much neighbours share
+
+>**Too big:** one chunk talks about many things; its vector is a blurry average; long prompts
+>
+>**Too small:** half a sentence has little meaning; the answer is spread over many chunks
+>
+>**Usually OK:** a few hundred to ~1000 characters; overlap 10–20%
+
+**In simple words:** not too big, not too small; a little **overlap** so no sentence is lost at a border.
+
+*Good to know: `all-MiniLM-L6-v2` reads at most 256 tokens (~1000 English characters); longer chunks are cut.*
+
+## Splitters
+
+- **`CharacterTextSplitter`**
+  - splits text using **one fixed separator**
+  - a piece that is still too big **is not split further**
+  - simple, but chunk sizes can be uneven
+- **`RecursiveCharacterTextSplitter`**
+  - tries **multiple separators in a priority order**: `["\n\n", "\n", " ", ""]`
+  - recursively splits until chunks fit the size limit
+  - preserves structure as much as possible
+  - `the usual choice`
+
+**In simple words:** Recursive = try **paragraphs**, **then lines**, **then words**, then characters.
+
+![splitter_code](/resources/splitter_code.png)
+
+## Embeddings
+
+![embeddings](/resources/embeddings.png)
+
+### Code of Embeddings
+
+![embeddings_code](/resources/embeddings_code.png)
+
+
+## Continue indexing (cut chunks with splitter, make embeddings and store)
+
+![indexing_example3](/resources/indexing_example3.png)
+
+
+## RAG Architecture
+
+![RAG_Architecture](/resources/RAG_Architecture.png)
+
+## What Is a Vector Database?
+
+| id | text (chunk) | vector | metadata |
+| --- | --- | --- | --- |
+| 0 | The lab is open Monday... | `[0.12, -0.40, ...]` | `lab_info.txt` |
+| 1 | The course project has... | `[-0.25, 0.08, ...]` | `lab_info.txt` |
+| 2 | The GPU server is used... | `[0.44, 0.19, ...]` | `lab_info.txt` |
+
+**Its job:** given the vector of a question, return the **closest rows**, fast
+
+*rows = chunks; search = “which rows are closest to my question?”*
+
+## Examples
+
+- **Chroma:** easy, inside Python (today)
+- **FAISS:** fast search library (Meta)
+- **Qdrant, Milvus:** servers
+- **pgvector:** inside PostgreSQL
+
+**In simple words:** a table of chunks + vectors, built for one question: **“what is closest to this?”**
+
+# RAG Illustration
+
+- **Pre-production** = indexing (once)
+  - Your knowledge base / Documents -> Chunking -> Embedding model -> Knowledge base as a Vector database
+- **In production**
+  - **1. Retriever:** embed the question, find the **top k** closest chunks (User query -> Embedding model -> Find closest documents to embedded user query -> Top k similar documents)
+  - **2. Reader:** chunks + question -> prompt -> LLM -> answer (Context + User query -> LLM Prompt -> LLM -> LLM Answer)
+- **Blue notes** = choices you make (chunking, embeddings, reranking, prompt...)
+
+![RAG_architecture_general](/resources/RAG_architecture_general.png)
+
+### Rag architecture: 1. Retrieve
+
+![ways_to_retrieve](/resources/ways_to_retrieve.png)
+
+![STS](/resources/STS.png)
+
+### Rag architecture: 2. Top k
+
+![top_k](/resources/top_k.png)
+
+### Rag architecture: 3. Build Context
+
+![build_context](/resources/build_context.png)
+
+### Rag architecture: 4. Generator
+
+![generator](/resources/generator.png)
+
+Example
+
+- **System prompt:** You are a helpful assistant. Use the provided context to answer.
+- **User:**
+  - **Context:**
+    - `<retrieved document 1>` *(from the retriever)*
+    - `<retrieved document 2>`
+    - `...`
+  - **Question:**
+    - `<user question>` *(from the user)*
+
+**In simple words:** **rules + found text + question**, all in one prompt.
+
+![rag_code_prompt](/resources/rag_code_prompt.png)
+
+## Simple RAG Code Example
+
+1. palin python
+    ![rag_code](/resources/rag_code.png)
+2. langchain tool in python
+    ![rag_code_langchain](/resources/rag_code_langchain.png)
+
+# Plain Python vs LangChain
+
+| Step | Plain Python (tiny RAG) | LangChain |
+| --- | --- | --- |
+| **Load** | a Python list of texts | `TextLoader`, `PyPDFLoader`... |
+| **Split** | by hand (one sentence each) | `RecursiveCharacterTextSplitter` |
+| **Embed** | `SentenceTransformer.encode` | `HuggingFaceEmbeddings` |
+| **Store** | a NumPy array (`doc_vecs`) | `Chroma` |
+| **Retrieve** | `doc_vecs @ q_vec + argsort` | `retriever.invoke(question)` |
+| **Generate** | `pipeline("text-generation")` | the same pipeline |
+
+**In simple words:** **same six steps**; LangChain just gives you ready-made, swappable parts.
+
+
+## Factors that affect RAG
+
+- 🟦 **Quality of embeddings**:
+    
+     how well queries and documents are turned into vectors → finding the right chunks
+- 🟩 **Relevance of document corpus**: 
+
+    quality, relevance and diversity of the documents: if the answer is not there, RAG can't find it
+- 🟧 **Efficiency of similarity search**:
+    
+     the search algorithm: speed and accuracy of retrieval
+- 🟪 **Model fine-tuning**:
+    
+     retrieval and generative models fine-tuned on domain data
+- 🟥 **System latency and speed**: 
+    
+    time to search and generate → user experience
+
+![improve_rag](/resources/improving_rag.png)
+![improve_rag2](/resources/improving_rag2.png)
+![improve_rag3](/resources/improving_rag3.png)
+
+### RAG Reraning in code
+
+![reranking_code](/resources/reranking_code.png)
+
+## When RAG Goes Wrong
+
+| Symptom | Likely cause | Try |
+| --- | --- | --- |
+| **wrong chunks found** | weak embeddings, odd wording | better embedding model, rewrite, re-rank |
+| **answer cut in half** | chunks too small / cut mid-sentence | bigger chunks, overlap, recursive splitter |
+| **answer spread over chunks** | k too small | larger k |
+| **ignores context, invents** | loose system prompt | “answer only from the context” |
+| **outdated answer** | old documents in the DB | re-index the new documents |
+
+## RAG in n8n
+
+We can make a RAG in n8n tool just by drag and drop.
+
+### Same Blocks, Different “Clothes”
+
+| Step | n8n node | Python / LangChain |
+| --- | --- | --- |
+| **Load** | Form Trigger + Default Data Loader | `TextLoader` / `PyPDFLoader` |
+| **Split** | Text Splitter sub-node | `RecursiveCharacterTextSplitter` |
+| **Embed** | Embeddings sub-node (e.g. Ollama) | `HuggingFaceEmbeddings` |
+| **Store** | Simple Vector Store: Insert Documents | `Chroma.from_documents` |
+| **Retrieve** | Vector Store as a Tool of the AI Agent | `retriever.invoke(question)` |
+| **Generate** | AI Agent + Chat Model | `pipeline("text-generation")` |
+
+## Memory in RAG
+
+- **Issue:** LLMs are just ML models, they cannot remember previous discussions
+- **Memory** is an agent's capacity of remembering previous interactions with the user
+- **How it works:** the **app** stores the chat and re-sends it in every prompt
+
+| Strategy | Description |
+| --- | --- |
+| **all** | keep everything |
+| **last k** | window memory |
+| **summary** | + recent turns |
+
+This state management can take several forms, including:
+
+1. **Simply stuffing previous messages into a chat model prompt**
+2. **The above, but trimming old messages**
+3. **Summaries for long conversations; remember only useful entities**
+4. **Using a vectorDB and RAG** (`<- today`)
+
+**In simple words:** option 4: keep **all old messages in a vector DB** and fetch only the **relevant** ones.
+
+![RAG_Memory](/resources/RAG_Memory.png)
+![RAG_Memory_Code](/resources/RAG_Memory_Code.png)
+
+## Cheat Sheet
+
+![RAG_Cheat_sheet](/resources/RAG_Cheat_sheet.png)
